@@ -1,0 +1,187 @@
+import "./styles.css";
+import { useState } from "react";
+
+interface Reaction {
+  reaction: "LIKE" | "HAPPY" | string;
+  count: number;
+  users: string[];
+}
+
+interface Comment {
+  id: string;
+  username: string;
+  text: string;
+  reactions: Reaction[];
+  replies: Comment[];
+  createdAt: Date;
+}
+
+export default function App() {
+  const [comments, setComments] = useState([
+    {
+      id: "1",
+      username: "Alice",
+      text: "Hello world!",
+      reactions: [{ reaction: "LIKE", count: 1, users: ["u1"] }],
+      replies: [],
+      createdAt: new Date(),
+    },
+  ]);
+
+  // Recursive update function (for editing)
+  const updateComment = (
+    id: string,
+    editedText: string,
+    currentComments: Comment[]
+  ): Comment[] => {
+    return currentComments.map((c) => {
+      if (c.id === id) {
+        return { ...c, text: editedText };
+      }
+      if (c.replies.length > 0) {
+        return { ...c, replies: updateComment(id, editedText, c.replies) };
+      }
+      return c;
+    });
+  };
+
+  const onSave = (id: string, editedText: string) => {
+    setComments((prev) => updateComment(id, editedText, prev));
+  };
+
+  // Recursive add reply function
+  const addReply = (
+    parentId: string,
+    reply: Comment,
+    currentComments: Comment[]
+  ): Comment[] => {
+    return currentComments.map((c) => {
+      if (c.id === parentId) {
+        return { ...c, replies: [...c.replies, reply] };
+      }
+      if (c.replies.length > 0) {
+        return { ...c, replies: addReply(parentId, reply, c.replies) };
+      }
+      return c;
+    });
+  };
+
+  const onReply = (parentId: string, text: string) => {
+    const newReply: Comment = {
+      id: Date.now().toString(),
+      username: "You", // Replace with logged-in user
+      text,
+      reactions: [],
+      replies: [],
+      createdAt: new Date(),
+    };
+    setComments((prev) => addReply(parentId, newReply, prev));
+  };
+
+  return (
+    <div className="App">
+      {comments.map((r) => (
+        <CommentComponent
+          key={r.id}
+          comment={r}
+          onSave={onSave}
+          onReply={onReply}
+        />
+      ))}
+    </div>
+  );
+}
+
+const CommentComponent: React.FC<{
+  comment: Comment,
+  onSave: (id: string, text: string) => void,
+  onReply: (parentId: string, text: string) => void,
+}> = ({ comment, onSave, onReply }) => {
+  const [edit, setEdit] = useState(false);
+  const [replyMode, setReplyMode] = useState(false);
+  const [editedText, setEditedText] = useState(comment.text);
+  const [replyText, setReplyText] = useState("");
+
+  return (
+    <div
+      style={{
+        marginLeft: "20px",
+        borderLeft: "1px solid #ccc",
+        padding: "5px",
+      }}
+    >
+      {/* Username + Comment */}
+      <div>
+        <strong>{comment.username}</strong>:
+        {edit ? (
+          <>
+            <input
+              type="text"
+              onChange={(e) => setEditedText(e.target.value)}
+              value={editedText}
+            />
+            <button
+              onClick={() => {
+                onSave(comment.id, editedText);
+                setEdit(false);
+              }}
+            >
+              Save
+            </button>
+          </>
+        ) : (
+          <span onClick={() => setEdit(true)} style={{ cursor: "pointer" }}>
+            {comment.text}
+          </span>
+        )}
+      </div>
+
+      {/* Reactions */}
+      <div>
+        {comment.reactions.map((r) => (
+          <span key={r.reaction}>
+            {r.reaction} {r.count}{" "}
+          </span>
+        ))}
+      </div>
+
+      {/* Reply Button */}
+      <div>
+        <button onClick={() => setReplyMode(!replyMode)}>Reply</button>
+        {replyMode && (
+          <div>
+            <input
+              type="text"
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              placeholder="Write a reply..."
+            />
+            <button
+              onClick={() => {
+                if (replyText.trim()) {
+                  onReply(comment.id, replyText);
+                  setReplyText("");
+                  setReplyMode(false);
+                }
+              }}
+            >
+              Submit
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Nested Replies */}
+      <div>
+        {comment.replies.map((r) => (
+          <CommentComponent
+            key={r.id}
+            comment={r}
+            onSave={onSave}
+            onReply={onReply}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
